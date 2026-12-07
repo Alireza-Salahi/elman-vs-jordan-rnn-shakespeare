@@ -1,0 +1,162 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{caption}
+\usepackage{subcaption}
+\graphicspath{ {./figures/} }
+
+\title{\textbf{Tiny Shakespeare Memory Duel}\\ \large NN \& DL - HW2}
+\author{Alireza Salahi}
+\date{May 22, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We compare two classic recurrent architectures -- the Elman network (hidden-state feedback) and the Jordan network (output feedback) -- on character-level language modelling using the Tiny Shakespeare dataset. Both models are trained with identical hyperparameters, and their convergence behaviour, final performance (loss, accuracy, perplexity), and generated text quality are analysed. The effect of sampling temperature on generation is also investigated, highlighting the stability--creativity trade-off. We find that the Elman network converges faster, achieves lower validation perplexity (6.23 vs. 8.53), and produces more structurally coherent text, whereas the Jordan network exhibits slower convergence but still captures meaningful patterns. The results demonstrate the influence of feedback mechanisms on sequential memory and output diversity.
+\end{abstract}
+
+\section{Introduction}
+Recurrent neural networks (RNNs) are a fundamental tool for processing sequential data. A core challenge is designing the feedback mechanism that provides the network with a form of short-term memory. Two seminal architectures are the Elman network, which feeds back hidden-layer activations, and the Jordan network, which feeds back output activations. This assignment empirically contrasts these two approaches on a character-level text prediction task using the Tiny Shakespeare corpus. The goal is to understand how architectural differences affect learning dynamics, final performance, and the quality of generated text under various sampling temperatures.
+
+\section{Background: Elman and Jordan Networks}
+
+Both architectures can be viewed as a feed-forward network augmented with context units that hold information from previous time steps. For an input sequence $\mathbf{x}_1,\dots,\mathbf{x}_T$, the hidden state $\mathbf{h}_t$ and output $\mathbf{y}_t$ are computed as follows.
+
+\subsection{Elman Network}
+The Elman network uses the previous hidden state as additional input to the hidden layer:
+\begin{align}
+\mathbf{h}_t &= f^H\!\left(W^{IH}\,\mathbf{x}_t + W^{HH}\,\mathbf{h}_{t-1}\right), \label{eq:elman_h}\\
+\mathbf{y}_t &= f^O\!\left(W^{HO}\,\mathbf{h}_t\right),
+\end{align}
+where $f^H$ is a non-linearity (typically $\tanh$), $f^O$ is a softmax for multi-class output, and $W^{IH}, W^{HH}, W^{HO}$ are weight matrices. This feedback of hidden states allows the network to maintain an internal, distributed memory of past inputs.
+
+\subsection{Jordan Network}
+The Jordan network feeds back the \emph{previous output} (after activation) into the hidden layer:
+\begin{align}
+\mathbf{h}_t &= f^H\!\left(W^{IH}\,\mathbf{x}_t + W^{C}\,\mathbf{y}_{t-1}\right), \label{eq:jordan_h}\\
+\mathbf{y}_t &= f^O\!\left(W^{HO}\,\mathbf{h}_t\right),
+\end{align}
+where $W^{C}$ connects the context (output) units to the hidden layer. In practice, the softmax probabilities $\mathbf{y}_{t-1}$ are used as the feedback. This output feedback makes the network sensitive to its own predictions, which can encourage output-level consistency but may struggle to maintain abstract internal states.
+
+Both models are trained by backpropagation through time (BPTT), where the errors are propagated backward across time steps. For short truncation lengths (e.g., one step), standard backpropagation suffices, as in our implementation.
+
+\section{Experimental Setup}
+
+\subsection{Dataset and Preprocessing}
+The Tiny Shakespeare dataset contains $1\,115\,394$ characters of Shakespeare's plays. For computational feasibility, we used $30\%$ of the full text ($334\,618$ characters). The corpus is treated as a character-level sequence: each unique character is mapped to an integer index. The total vocabulary size is $65$.
+
+Sequences of length $L=50$ were extracted with a stride $S=25$, creating roughly $13\,000$ overlapping sequences. This stride was chosen because early experiments with $S=1$ and $5\%$ data led to impractically long training times ($\approx30$ s/epoch) and severe overfitting on the Elman model. By using a stride of $25$, we reduced the number of sequences by a factor of $25$ while retaining sufficient context overlap for learning. The extracted sequences were split into $90\%$ training and $10\%$ validation sets.
+
+\subsection{Model Architectures}
+Both networks used an embedding layer of dimension $128$, a single hidden layer of size $128$ with $\tanh$ activation, and a final dense layer mapping to the vocabulary size. For regularization, dropout with probability $p=0.1$ was applied to the hidden state activations. The Elman network contained a recurrent connection $W^{HH}\in\mathbb{R}^{128\times128}$, while the Jordan network used a context connection $W^{C}\in\mathbb{R}^{65\times128}$ (from the softmax output).
+
+\subsection{Training Configuration}
+Models were trained for $20$ epochs using the Adam optimiser with learning rate $\eta=0.005$ and weight decay $\lambda=10^{-5}$ (L2 regularization). The cross-entropy loss over all characters in a batch was minimised. Batch size was $128$ and sequence length $50$, chosen to balance CPU usage and gradient accuracy. All experiments were run on an Intel Core i7-6700HQ.
+
+\subsection{Evaluation Metrics}
+Performance was assessed using \textbf{validation loss} (cross-entropy), \textbf{character accuracy}, and \textbf{perplexity} $\text{PPL} = e^{\text{loss}}$. Perplexity can be interpreted as the effective number of equally likely choices the model faces per character. For text generation, we used the seed \texttt{"QUEEN: So, let's go."} and varied the sampling temperature $T \in \{0.4, 0.8, 1.2\}$.
+
+\section{Results and Discussion}
+
+\subsection{Training Curves and Convergence}
+Figure~\ref{fig:elman_curves} shows the evolution of loss and accuracy for the Elman network, and Figure~\ref{fig:jordan_curves} for the Jordan network. Both models exhibit stable training without spikes or divergence. The Elman network reaches a validation loss of $1.83$ after $20$ epochs, while the Jordan network settles at $2.14$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/elman_curves.png}
+\caption{Training and validation loss (left) and accuracy (right) for the Elman network.}
+\label{fig:elman_curves}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/jordan_curves.png}
+\caption{Training and validation loss (left) and accuracy (right) for the Jordan network.}
+\label{fig:jordan_curves}
+\end{figure}
+
+A direct comparison of validation metrics is given in Figure~\ref{fig:comparison_curves}. The Elman network demonstrates faster convergence: its validation loss drops below $2.0$ within $3$ epochs, whereas the Jordan network requires more epochs to decrease as much. The validation accuracy of Elman also plateaus higher ($\approx47\%$) than that of Jordan ($\approx38\%$).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/comparison_curves.png}
+\caption{Validation loss (left) and validation accuracy (right) comparison between Elman and Jordan networks.}
+\label{fig:comparison_curves}
+\end{figure}
+
+\subsection{Quantitative Performance}
+Table~\ref{tab:final_metrics} summarises the final training and validation metrics. Elman achieves a validation perplexity of $6.23$, meaning the model is as uncertain as choosing uniformly among about $6$ characters. Jordan's perplexity is $8.53$, indicating higher uncertainty. The gap is consistent with the theoretical capacity difference: hidden-state feedback can capture richer temporal dependencies than output-only feedback.
+
+\begin{table}[H]
+\centering
+\caption{Final metrics after 20 epochs.}
+\label{tab:final_metrics}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Metric} & \multicolumn{2}{c}{\textbf{Elman}} & \multicolumn{2}{c}{\textbf{Jordan}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+ & Train & Val & Train & Val \\
+\midrule
+Loss        & 1.7250 & 1.8293 & 2.0303 & 2.1435 \\
+Accuracy    & 0.4888 & 0.4691 & 0.3930 & 0.3760 \\
+Perplexity  & \multicolumn{2}{c}{6.23} & \multicolumn{2}{c}{8.53} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The bar chart of validation perplexity (Figure~\ref{fig:perplexity}) visually underscores Elman's advantage.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/perplexity_bar.png}
+\caption{Validation perplexity of the two models.}
+\label{fig:perplexity}
+\end{figure}
+
+\subsection{Generated Text and Temperature Effect}
+Table~\ref{tab:generated} presents excerpts from generated text for both models at three temperatures. The seed \texttt{"QUEEN: So, let's go."} was used to initiate generation.
+
+\begin{table}[H]
+\centering
+\caption{Generated samples at different temperatures (truncated).}
+\label{tab:generated}
+\small
+\begin{tabular}{p{0.1\textwidth}p{0.4\textwidth}p{0.4\textwidth}}
+\toprule
+\textbf{T} & \textbf{Elman} & \textbf{Jordan} \\
+\midrule
+0.4 & \texttt{VOLUMNIA: And the consuness the batter...} & \texttt{Fir of hath the the shance tree the be sore...} \\
+0.8 & \texttt{VOLUMNIA: And son be all of what or mon the requine...} & \texttt{I brout And pe of thed and sireres ancen...} \\
+1.2 & \texttt{GLOUCESTER: Rister, Our pribass thee to him... COMINIUS: Her the queectes...} & \texttt{His whryiut Cons. NIDINI ENGHABY: Th your gieff...} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Effect of temperature:}
+\begin{itemize}
+    \item At $T=0.4$, both models produce highly repetitive sequences; Elman occasionally generates plausible character tags (e.g., \texttt{VOLUMNIA}). The output is stable but lacks diversity.
+    \item At $T=0.8$, a compromise emerges: Elman forms word-like fragments (\textit{``prophand''}, \textit{``dreat hand man''}), while Jordan shows slightly more varied (though still nonsensical) phonetics.
+    \item At $T=1.2$, randomness dominates. Elman nevertheless manages to preserve scene structure with distinct character names (\texttt{GLOUCESTER}, \texttt{COMINIUS}, \texttt{SICINIUS}), whereas Jordan collapses into unreadable character noise.
+\end{itemize}
+This illustrates the classical trade-off: low temperature yields coherent but repetitive text, while high temperature increases diversity at the expense of fluency.
+
+\subsection{Architectural Comparison}
+\begin{itemize}
+    \item \textbf{Convergence speed:} Elman converges notably faster, with validation loss dropping sharply in early epochs. Jordan requires more steps to reach a comparable region.
+    \item \textbf{Stability:} Both models are stable; validation loss decreases monotonically for Elman and slightly oscillates for Jordan without divergence.
+    \item \textbf{Validation performance:} Elman consistently outperforms Jordan in loss, accuracy, and perplexity, confirming that hidden-state memory is more effective for this task.
+    \item \textbf{Generated text quality:} Elman's hidden-state feedback helps it retain dialogue structure and character names, particularly at moderate temperature. Jordan's output feedback leads to higher variance but less structural coherence.
+\end{itemize}
+
+\section{Conclusion}
+We implemented and compared Elman and Jordan recurrent networks on a character-level Shakespeare prediction task. The Elman network, with its hidden-state recurrence, demonstrated faster learning, lower perplexity, and better preservation of text structure. The Jordan network, relying on output feedback, was slower to converge and produced less coherent text, though it still captured useful sequential patterns. Temperature sampling experiments confirmed the expected trade-off between predictability and creative variety. The introduction of a non-unit stride proved crucial for making training computationally feasible while maintaining model performance. Future work could explore deeper architectures, longer training, or hybrid feedback mechanisms.
+
+
+\end{document}
