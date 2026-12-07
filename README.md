@@ -7,9 +7,16 @@ Empirical comparison of two classic recurrent neural network architectures — t
 ## Architecture Comparison
 
 - **Elman RNN:** Feeds the previous hidden state $\mathbf{h}_{t-1}$ back into the hidden layer:
-  $$\mathbf{h}_t = \tanh\bigl(W^{IH}\mathbf{x}_t + W^{HH}\mathbf{h}_{t-1}\bigr), \quad \mathbf{y}_t = \operatorname{softmax}\bigl(W^{HO}\mathbf{h}_t\bigr)$$
+
+  ```math
+  \mathbf{h}_t = \tanh\bigl(W^{IH}\mathbf{x}_t + W^{HH}\mathbf{h}_{t-1}\bigr), \quad \mathbf{y}_t = \operatorname{softmax}\bigl(W^{HO}\mathbf{h}_t\bigr)
+  ```
+
 - **Jordan RNN:** Feeds the previous step's softmax output probability vector $\mathbf{y}_{t-1}$ back into the hidden layer:
-  $$\mathbf{h}_t = \tanh\bigl(W^{IH}\mathbf{x}_t + W^{C}\mathbf{y}_{t-1}\bigr), \quad \mathbf{y}_t = \operatorname{softmax}\bigl(W^{HO}\mathbf{h}_t\bigr)$$
+
+  ```math
+  \mathbf{h}_t = \tanh\bigl(W^{IH}\mathbf{x}_t + W^{C}\mathbf{y}_{t-1}\bigr), \quad \mathbf{y}_t = \operatorname{softmax}\bigl(W^{HO}\mathbf{h}_t\bigr)
+  ```
 
 ---
 
